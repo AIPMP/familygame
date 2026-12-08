@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base href="/familygame/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="패밀리 게임 - 가족이 각자 폰으로 함께하는 파티 게임">
+  <meta name="theme-color" content="#FF7A59">
+
+  <!-- 아이폰 홈 화면 추가용 -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="패밀리 게임">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>패밀리 게임</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; height: 100%; background: linear-gradient(160deg, #FFE9DC 0%, #FFF4E2 45%, #EFE6FF 100%); }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+               font-family: sans-serif; color: #3B2F2F; gap: 14px; padding: 20px; box-sizing: border-box; }
+    #loading img { width: min(520px, 88vw); border-radius: 28px; box-shadow: 0 14px 34px rgba(255,122,89,.28);
+                   animation: pop .9s cubic-bezier(.2,1.6,.4,1) both; }
+    #loading .title { font-size: 40px; font-weight: 900; letter-spacing: 2px;
+                      background: linear-gradient(90deg, #FF7A59, #FF6FB5, #9B7BF7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #loading .t { font-size: 18px; color: #8A7A72; display: flex; align-items: center; gap: 8px; }
+    #loading .dice { display: inline-block; font-size: 26px; animation: bounce .7s ease-in-out infinite alternate; }
+    @keyframes bounce { from { transform: translateY(0) rotate(-10deg); } to { transform: translateY(-10px) rotate(10deg); } }
+    @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div id="loading"><img src="splash.jpg" alt=""><div class="title">패밀리 게임</div><div class="t"><span class="dice">🎲</span>가족 게임 준비 중…</div></div>
+  <script>
+    // 테스트용(?slot=N): Supabase 로그인은 같은 브라우저의 탭끼리 BroadcastChannel 로 공유되므로,
+    // PC 한 대에서 창마다 다른 사람을 흉내 낼 때만 채널 이름을 창별로 나눈다. 평소에는 아무 영향 없음.
+    (function () {
+      var slot = new URLSearchParams(location.search).get('slot');
+      if (!slot || !window.BroadcastChannel) return;
+      var BC = window.BroadcastChannel;
+      window.BroadcastChannel = class extends BC { constructor(name) { super(name + '#slot' + slot); } };
+    })();
+    window.addEventListener('flutter-first-frame', function () {
+      var l = document.getElementById('loading'); if (l) l.remove();
+    });
+  </script>
+  <!-- 접속 카운터 (통계: VisitStats). GitHub Pages 주소에서 열렸을 때만 센다. -->
+  <script>
+    (function () {
+      try {
+        if (!/\.github\.io$/.test(location.hostname)) return;
+        var APP = 'familygame';
+        var today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+        var isNew = false;
+        try {
+          var k = 'vc_day_' + APP;
+          if (localStorage.getItem(k) !== today) { localStorage.setItem(k, today); isNew = true; }
+        } catch (e) {}
+        var src = /; wv\)/.test(navigator.userAgent) ? 'apk' : 'web';
+        fetch('https://fderhgftwfsbaumlkxxe.supabase.co/rest/v1/rpc/track_visit', {
+          method: 'POST', keepalive: true,
+          headers: { 'apikey': 'sb_publishable_CegmHgYuVKWcXKoV54fiKg_ylq3F2xL', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_app: APP, p_src: src, p_new: isNew })
+        }).catch(function () {});
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    // 새 버전 자동 반영: 서버의 version.json 이 지난번과 다르면
+    // 휴대폰에 남아 있는 예전 앱 사본(서비스 워커 캐시)을 지우고 한 번 새로고침한다.
+    (function () {
+      try {
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (v) {
+            if (!v) return;
+            var now = v.version + '+' + v.build_number;
+            var KEY = 'fg_app_version';
+            var before = localStorage.getItem(KEY);
+            localStorage.setItem(KEY, now);
+            if (!before || before === now) return;
+            var jobs = [];
+            if ('serviceWorker' in navigator) {
+              jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+                return Promise.all(rs.map(function (r) { return r.unregister(); }));
+              }));
+            }
+            if (window.caches) {
+              jobs.push(caches.keys().then(function (ks) {
+                return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+              }));
+            }
+            Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+          })
+          .catch(function () {});
+      } catch (e) {}
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
